@@ -1,0 +1,13 @@
+
+fastapi
+uvicorn
+python-multipart
+pydantic-settings
+python-dotenv
+sqlalchemy
+psycopg[binary]
+pypdf
+python-docx
+sentence-transformers
+faiss-cpu
+google-genai

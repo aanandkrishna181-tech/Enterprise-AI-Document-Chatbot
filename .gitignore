@@ -1,0 +1,34 @@
+﻿# Secrets
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Uploaded documents and generated data
+backend/uploads/
+backend/extracted_text/
+backend/chunks/
+backend/metadata/
+backend/vector_store/
+backend/vector_store_backup/
+
+# Old backups
+backend/*_old
+backend/services_old
+
+# Logs and IDE
+*.log
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
