@@ -32,3 +32,13 @@ backend/services_old
 .idea/
 .DS_Store
 Thumbs.db
+
+# Project backups
+backend/backup/
+backend/chunks_backup/
+
+# Local secrets file
+backend/app/api/\# Secrets.txt
+
+# Legacy reindex script
+backend/reindex_existing.py

@@ -105,27 +105,17 @@ async def upload_document(file: UploadFile = File(...)):
     page_count = 0
 
     try:
-        # Extract text from PDF
+        # Extract PDF text
         if file_extension == ".pdf":
             reader = PdfReader(BytesIO(content))
             page_count = len(reader.pages)
 
-            page_texts = []
-
-            for page_number, page in enumerate(reader.pages, start=1):
-                page_content = page.extract_text() or ""
-
-                if page_content.strip():
-                    page_texts.append({
-                        "page": page_number,
-                        "text": page_content
-                    })
-
             extracted_text = "\n\n".join(
-                item["text"] for item in page_texts
+                page.extract_text() or ""
+                for page in reader.pages
             )
 
-        # Extract text from DOCX
+        # Extract DOCX text
         elif file_extension == ".docx":
             document = Document(BytesIO(content))
 
@@ -135,12 +125,15 @@ async def upload_document(file: UploadFile = File(...)):
                 if paragraph.text.strip()
             )
 
-            page_count = 0
-
-        # Extract text from TXT
+        # Extract TXT text
         elif file_extension == ".txt":
             extracted_text = content.decode("utf-8-sig")
-            page_count = 0
+
+        if not extracted_text.strip():
+            raise HTTPException(
+                status_code=400,
+                detail="No extractable text found in the document."
+            )
 
         # Save original document
         upload_path.write_bytes(content)
@@ -162,8 +155,8 @@ async def upload_document(file: UploadFile = File(...)):
 
                 page_chunks = chunk_text(
                     page_content,
-                    chunk_size=1000,
-                    overlap=200
+                    chunk_size=1500,
+                    overlap=250
                 )
 
                 for chunk_index, text in enumerate(page_chunks):
@@ -178,8 +171,8 @@ async def upload_document(file: UploadFile = File(...)):
         else:
             text_chunks = chunk_text(
                 extracted_text,
-                chunk_size=1000,
-                overlap=200
+                chunk_size=1500,
+                overlap=250
             )
 
             for chunk_index, text in enumerate(text_chunks):
@@ -218,23 +211,19 @@ async def upload_document(file: UploadFile = File(...)):
             encoding="utf-8"
         )
 
-        # Automatically rebuild the FAISS index
+        # Index only this newly uploaded document
         if chunks:
-            indexed_chunks = index_documents()
+            indexed_chunks = index_documents(document_id)
+
             metadata["indexed_chunk_count"] = indexed_chunks
             metadata["status"] = "indexed"
-
-            metadata_path.write_text(
-                json.dumps(metadata, indent=4, ensure_ascii=False),
-                encoding="utf-8"
-            )
         else:
             metadata["status"] = "no_extractable_text"
 
-            metadata_path.write_text(
-                json.dumps(metadata, indent=4, ensure_ascii=False),
-                encoding="utf-8"
-            )
+        metadata_path.write_text(
+            json.dumps(metadata, indent=4, ensure_ascii=False),
+            encoding="utf-8"
+        )
 
         return {
             "message": "Document uploaded successfully.",

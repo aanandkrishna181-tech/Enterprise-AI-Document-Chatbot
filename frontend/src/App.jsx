@@ -23,7 +23,7 @@ function App() {
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
   const [chatLoading, setChatLoading] = useState(false)
-  const [provider, setProvider] = useState('gemini')
+  const [provider, setProvider] = useState('ollama')
 
   // Load saved documents from backend
   const loadDocuments = async () => {
@@ -97,9 +97,11 @@ function App() {
 
   // Ask AI assistant
   const handleSendMessage = async () => {
-    if (!question.trim() || chatLoading) return
-
     const currentQuestion = question.trim()
+
+    if (!currentQuestion || chatLoading) {
+      return
+    }
 
     setMessages((previous) => [
       ...previous,
@@ -131,28 +133,32 @@ function App() {
       const data = await response.json()
 
       if (!response.ok) {
-        throw new Error(data.detail || 'Unable to get an answer.')
+        throw new Error(
+          data.detail || 'Unable to get an answer.'
+        )
       }
 
       setMessages((previous) => [
         ...previous,
         {
           role: 'assistant',
-          text: data.answer,
+          text: data.answer || 'The AI returned an empty response.',
           sources: data.sources || [],
           provider: data.provider,
           fallbackUsed: data.fallback_used || false,
         },
       ])
+
     } catch (error) {
       setMessages((previous) => [
         ...previous,
         {
           role: 'assistant',
-          text: error.message,
+          text: `Error: ${error.message}`,
           sources: [],
         },
       ])
+
     } finally {
       setChatLoading(false)
     }
@@ -167,10 +173,12 @@ function App() {
 
   return (
     <div className="dashboard">
+
       {/* SIDEBAR */}
       <aside className="sidebar">
         <div className="sidebar-brand">
           <div className="brand-logo">D</div>
+
           <div>
             <h2>DocuMind</h2>
             <span>ENTERPRISE AI</span>
@@ -197,6 +205,7 @@ function App() {
         <div className="sidebar-bottom">
           <div className="sidebar-help">
             <span>?</span>
+
             <div>
               <strong>Need help?</strong>
               <p>Contact your administrator</p>
@@ -205,6 +214,7 @@ function App() {
 
           <div className="profile">
             <div className="avatar">A</div>
+
             <div>
               <strong>Administrator</strong>
               <p>Workspace Admin</p>
@@ -215,6 +225,7 @@ function App() {
 
       {/* MAIN AREA */}
       <main className="main-area">
+
         <header className="topbar">
           <div>
             <span className="breadcrumb">Workspace /</span>
@@ -226,15 +237,21 @@ function App() {
               <span></span>
               System Online
             </div>
+
             <div className="top-avatar">A</div>
           </div>
         </header>
 
         <div className="page-content">
+
           <section className="page-heading">
             <div>
-              <p className="eyebrow">YOUR KNOWLEDGE WORKSPACE</p>
+              <p className="eyebrow">
+                YOUR KNOWLEDGE WORKSPACE
+              </p>
+
               <h1>{activePage}</h1>
+
               <p className="subtitle">
                 Manage your company knowledge with intelligent AI.
               </p>
@@ -245,6 +262,7 @@ function App() {
           {activePage === 'Overview' && (
             <>
               <section className="stats-grid">
+
                 <div className="stat-card">
                   <div className="stat-icon blue">▤</div>
                   <p>Total Documents</p>
@@ -254,6 +272,7 @@ function App() {
                 <div className="stat-card">
                   <div className="stat-icon green">✓</div>
                   <p>Processed Documents</p>
+
                   <h2>
                     {
                       documents.filter(
@@ -270,6 +289,7 @@ function App() {
                   <p>AI Assistant</p>
                   <h2>Ready</h2>
                 </div>
+
               </section>
 
               <section className="documents-panel">
@@ -297,6 +317,7 @@ function App() {
           {activePage === 'Documents' && (
             <>
               <section className="stats-grid">
+
                 <div className="stat-card">
                   <div className="stat-icon blue">▤</div>
                   <p>Total Documents</p>
@@ -306,6 +327,7 @@ function App() {
                 <div className="stat-card">
                   <div className="stat-icon green">✓</div>
                   <p>Processed</p>
+
                   <h2>
                     {
                       documents.filter(
@@ -322,28 +344,36 @@ function App() {
                   <p>AI Assistant</p>
                   <h2>Ready</h2>
                 </div>
+
               </section>
 
               <section className="upload-panel">
+
                 <div className="panel-heading">
                   <div>
                     <h2>Upload Documents</h2>
                     <p>Add documents to your AI knowledge base.</p>
                   </div>
 
-                  <span className="panel-badge">SECURE UPLOAD</span>
+                  <span className="panel-badge">
+                    SECURE UPLOAD
+                  </span>
                 </div>
 
                 <label className="dropzone">
                   <div className="cloud-icon">↑</div>
 
                   <h3>
-                    {file ? file.name : 'Choose a document to upload'}
+                    {file
+                      ? file.name
+                      : 'Choose a document to upload'}
                   </h3>
 
                   <p>PDF, DOCX or TXT · Maximum size 10 MB</p>
 
-                  <span className="browse-button">Browse Files</span>
+                  <span className="browse-button">
+                    Browse Files
+                  </span>
 
                   <input
                     type="file"
@@ -365,7 +395,9 @@ function App() {
                   onClick={handleUpload}
                   disabled={uploading}
                 >
-                  {uploading ? 'Uploading...' : 'Upload Document →'}
+                  {uploading
+                    ? 'Uploading...'
+                    : 'Upload Document →'}
                 </button>
 
                 {uploadMessage && (
@@ -373,9 +405,11 @@ function App() {
                     {uploadMessage}
                   </div>
                 )}
+
               </section>
 
               <section className="documents-panel">
+
                 <div className="panel-heading">
                   <div>
                     <h2>Recent Documents</h2>
@@ -395,20 +429,28 @@ function App() {
                   <div className="empty-state">
                     <span>▤</span>
                     <h3>No documents yet</h3>
-                    <p>Upload your first document to get started.</p>
+                    <p>
+                      Upload your first document to get started.
+                    </p>
                   </div>
                 ) : (
                   documents.map((doc) => (
-                    <div className="document-row" key={doc.document_id}>
+                    <div
+                      className="document-row"
+                      key={doc.document_id}
+                    >
                       <div className="pdf-icon">DOC</div>
 
                       <div className="document-info">
                         <strong>{doc.original_filename}</strong>
+
                         <p>
                           {doc.page_count > 0
                             ? `${doc.page_count} pages`
                             : 'Page count unavailable'}
+
                           {' · '}
+
                           {doc.chunk_count} chunks
                         </p>
                       </div>
@@ -419,6 +461,7 @@ function App() {
                     </div>
                   ))
                 )}
+
               </section>
             </>
           )}
@@ -426,12 +469,15 @@ function App() {
           {/* AI ASSISTANT PAGE */}
           {activePage === 'AI Assistant' && (
             <section className="chat-panel">
+
               <div className="chat-header">
                 <div className="stat-icon purple">✧</div>
 
                 <div>
                   <h2>Document AI Assistant</h2>
-                  <p>Ask questions about your uploaded documents.</p>
+                  <p>
+                    Ask questions about your uploaded documents.
+                  </p>
                 </div>
 
                 <span className="chat-status">AI READY</span>
@@ -446,14 +492,17 @@ function App() {
                 <select
                   id="provider-select"
                   value={provider}
-                  onChange={(event) => setProvider(event.target.value)}
+                  onChange={(event) =>
+                    setProvider(event.target.value)
+                  }
                   disabled={chatLoading}
                 >
-                  <option value="gemini">
-                    Gemini (automatic Ollama fallback)
-                  </option>
                   <option value="ollama">
                     Ollama (local AI)
+                  </option>
+
+                  <option value="gemini">
+                    Gemini (automatic Ollama fallback)
                   </option>
                 </select>
 
@@ -464,11 +513,15 @@ function App() {
                 </p>
               </div>
 
+              {/* CHAT MESSAGES */}
               <div className="chat-messages">
+
                 {messages.length === 0 && (
                   <div className="chat-welcome">
                     <div className="welcome-icon">✧</div>
+
                     <h2>How can I help you?</h2>
+
                     <p>
                       Ask anything about your uploaded company documents.
                     </p>
@@ -485,12 +538,16 @@ function App() {
                     key={index}
                   >
                     <strong>
-                      {msg.role === 'user' ? 'You' : 'AI Assistant'}
+                      {msg.role === 'user'
+                        ? 'You'
+                        : 'AI Assistant'}
                     </strong>
 
                     {msg.role === 'assistant' ? (
                       <div className="markdown-answer">
-                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        <ReactMarkdown
+                          remarkPlugins={[remarkGfm]}
+                        >
                           {normalizeMarkdown(msg.text)}
                         </ReactMarkdown>
                       </div>
@@ -501,6 +558,7 @@ function App() {
                     {msg.role === 'assistant' && msg.provider && (
                       <div className="provider-info">
                         Answered using: {msg.provider}
+
                         {msg.fallbackUsed &&
                           ' (Gemini unavailable; automatic fallback used)'}
                       </div>
@@ -508,6 +566,7 @@ function App() {
 
                     {msg.sources?.length > 0 && (
                       <div className="sources">
+
                         <strong>📚 Document Sources</strong>
 
                         {msg.sources.map((source, sourceIndex) => (
@@ -517,8 +576,10 @@ function App() {
                           >
                             <div>
                               📄{' '}
+
                               <strong>
-                                {source.document || 'Unknown document'}
+                                {source.document ||
+                                  'Unknown document'}
                               </strong>
                             </div>
 
@@ -536,8 +597,10 @@ function App() {
                             </div>
                           </div>
                         ))}
+
                       </div>
                     )}
+
                   </div>
                 ))}
 
@@ -549,15 +612,24 @@ function App() {
                     AI is thinking...
                   </div>
                 )}
+
               </div>
 
+              {/* CHAT INPUT */}
               <div className="chat-input-area">
+
                 <input
                   type="text"
                   value={question}
-                  onChange={(event) => setQuestion(event.target.value)}
+                  onChange={(event) =>
+                    setQuestion(event.target.value)
+                  }
                   onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
+                    if (
+                      event.key === 'Enter' &&
+                      !event.shiftKey
+                    ) {
+                      event.preventDefault()
                       handleSendMessage()
                     }
                   }}
@@ -571,18 +643,21 @@ function App() {
                 >
                   {chatLoading ? '...' : 'Send ↑'}
                 </button>
+
               </div>
 
               <p className="chat-disclaimer">
                 AI responses are based on retrieved document content.
                 Please verify important information.
               </p>
+
             </section>
           )}
 
           {/* HISTORY PAGE */}
           {activePage === 'History' && (
             <section className="documents-panel">
+
               <h2>Chat History</h2>
               <p>Your current session conversations.</p>
 
@@ -596,14 +671,19 @@ function App() {
                 messages
                   .filter((msg) => msg.role === 'user')
                   .map((msg, index) => (
-                    <div className="history-row" key={index}>
+                    <div
+                      className="history-row"
+                      key={index}
+                    >
                       <span>◷</span>
                       {msg.text}
                     </div>
                   ))
               )}
+
             </section>
           )}
+
         </div>
 
         <footer className="main-footer">
@@ -611,6 +691,7 @@ function App() {
           <span>·</span>
           Powered by React and FastAPI
         </footer>
+
       </main>
     </div>
   )
