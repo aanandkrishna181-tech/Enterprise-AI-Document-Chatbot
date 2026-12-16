@@ -1,4 +1,4 @@
-
+﻿
 /* =========================================
    DOCUMIND - COMPLETE APPLICATION CSS
 ========================================= */
@@ -89,17 +89,13 @@ button:disabled {
 }
 
 .brand-logo {
-  display: flex;
-  flex: 0 0 44px;
-  align-items: center;
-  justify-content: center;
-  width: 44px;
-  height: 44px;
-  border-radius: 12px;
-  background: linear-gradient(145deg, #f5dc75, #b89525);
-  color: #171717;
-  font-size: 25px;
-  font-weight: 900;
+  display: block;
+  flex: 0 0 48px;
+  width: 48px;
+  height: 48px;
+  object-fit: contain;
+  border-radius: 14px;
+  box-shadow: 0 5px 18px rgba(125, 82, 230, 0.22);
 }
 
 .brand-text {
@@ -1048,7 +1044,6 @@ button:disabled {
     width: 36px;
     height: 36px;
     flex-basis: 36px;
-    font-size: 20px;
   }
 
   .brand-text h2 {
@@ -1138,3 +1133,5 @@ button:disabled {
     width: 100%;
   }
 }
+
+

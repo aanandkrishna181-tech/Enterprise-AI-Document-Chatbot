@@ -1,4 +1,4 @@
-
+﻿
 import { useEffect, useState } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
@@ -651,7 +651,11 @@ function App() {
         <div style={authCardStyle}>
 
           <div style={authBrandStyle}>
-            <div style={authLogoStyle}>N</div>
+            <img
+  src="/nexora-logo.svg"
+  alt="Nexora AI"
+  style={authLogoStyle}
+/>
 
             <h1 style={authTitleStyle}>Nexora AI</h1>
 
@@ -660,7 +664,7 @@ function App() {
             </p>
 
             <p style={authTaglineStyle}>
-              General AI · Cloud & DevOps
+              General AI Â· Cloud & DevOps
             </p>
           </div>
 
@@ -875,7 +879,7 @@ function App() {
 
 
           <p style={authFooterStyle}>
-            Nexora AI · Secure Personal Workspace
+            Nexora AI Â· Secure Personal Workspace
           </p>
 
         </div>
@@ -891,7 +895,11 @@ function App() {
       <aside className="sidebar">
 
         <div className="sidebar-brand">
-          <div className="brand-logo">N</div>
+          <img
+  className="brand-logo"
+  src="/nexora-logo.svg"
+  alt="Nexora AI"
+/>
 
           <div className="brand-text">
             <h2>Nexora</h2>
@@ -916,7 +924,7 @@ function App() {
             className={`menu-item ${activePage === 'Chat' ? 'active' : ''}`}
             onClick={() => setActivePage('Chat')}
           >
-            <span>✧</span>
+            <span>âœ§</span>
             AI Chat
           </button>
 
@@ -924,7 +932,7 @@ function App() {
             className={`menu-item ${activePage === 'History' ? 'active' : ''}`}
             onClick={() => setActivePage('History')}
           >
-            <span>✧</span>
+            <span>âœ§</span>
             Chat History
           </button>
         </div>
@@ -992,7 +1000,7 @@ function App() {
             onClick={handleLogout}
             style={logoutButtonStyle}
           >
-            ↪ Logout
+            â†ª Logout
           </button>
 
         </div>
@@ -1026,7 +1034,7 @@ function App() {
 
               <div className="chat-header">
                 <div className="chat-heading">
-                  <div className="stat-icon purple">✧</div>
+                  <div className="stat-icon purple">âœ§</div>
 
                   <div>
                     <h2>Nexora AI</h2>
@@ -1105,7 +1113,7 @@ function App() {
 
                 {messages.length === 0 && (
                   <div className="chat-welcome">
-                    <div className="welcome-icon">✧</div>
+                    <div className="welcome-icon">âœ§</div>
 
                     <h2>How can I help you?</h2>
 
@@ -1179,7 +1187,7 @@ function App() {
                   onClick={handleSendMessage}
                   disabled={!question.trim() || chatLoading}
                 >
-                  {chatLoading ? 'Thinking...' : 'Send ✧'}
+                  {chatLoading ? 'Thinking...' : 'Send âœ§'}
                 </button>
               </div>
 
@@ -1225,7 +1233,7 @@ function App() {
                 </div>
               ) : conversations.length === 0 ? (
                 <div className="empty-state">
-                  <span>◷</span>
+                  <span>â—·</span>
                   <h3>No conversations yet</h3>
                   <p>Your saved conversations will appear here.</p>
                 </div>
@@ -1246,7 +1254,7 @@ function App() {
                     }}
                   >
                     <div className="history-row-info">
-                      <span>◷</span>
+                      <span>â—·</span>
 
                       <div className="history-row-details">
                         <strong>{conversation.title}</strong>
@@ -1269,7 +1277,7 @@ function App() {
                           handleRenameConversation(conversation, event)
                         }
                       >
-                        ✏️
+                        âœï¸
                       </button>
 
                       <button
@@ -1279,7 +1287,7 @@ function App() {
                           handleDeleteConversation(conversation, event)
                         }
                       >
-                        🗑️
+                        ðŸ—‘ï¸
                       </button>
                     </div>
                   </div>
@@ -1293,7 +1301,7 @@ function App() {
 
 
         <footer className="main-footer">
-          Nexora AI <span>·</span> Powered by React and FastAPI
+          Nexora AI <span>Â·</span> Powered by React and FastAPI
         </footer>
 
       </main>
@@ -1339,17 +1347,13 @@ const authBrandStyle = {
 }
 
 const authLogoStyle = {
-  width: '58px',
-  height: '58px',
+  width: '76px',
+  height: '76px',
   margin: '0 auto 14px',
-  borderRadius: '16px',
-  background: '#6558d3',
-  color: '#ffffff',
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  fontSize: '30px',
-  fontWeight: 'bold',
+  borderRadius: '20px',
+  display: 'block',
+  objectFit: 'contain',
+  boxShadow: '0 8px 24px rgba(119, 76, 220, 0.2)',
 }
 
 const authTitleStyle = {
@@ -1500,3 +1504,5 @@ const logoutButtonStyle = {
 
 
 export default App
+
+
