@@ -1,73 +1,150 @@
 
-import faiss
-import numpy as np
+import os
 import json
 from pathlib import Path
 
+import faiss
+import numpy as np
 
-# Storage locations
+
+# ==========================================
+# VECTOR STORE CONFIGURATION
+# ==========================================
+
 BASE_DIR = Path(__file__).resolve().parents[2]
-VECTOR_DIR = BASE_DIR / "vector_store"
 
-VECTOR_DIR.mkdir(exist_ok=True)
+VECTOR_DIR = Path(
+    os.getenv(
+        "VECTOR_STORE_DIR",
+        str(BASE_DIR / "vector_store")
+    )
+).resolve()
+
+VECTOR_DIR.mkdir(
+    parents=True,
+    exist_ok=True
+)
 
 INDEX_PATH = VECTOR_DIR / "faiss.index"
 DATA_PATH = VECTOR_DIR / "chunks.json"
 
 
-def create_vector_store(chunks, embeddings):
-    """Create and save a new normalized FAISS vector index."""
+# ==========================================
+# EMBEDDING VALIDATION
+# ==========================================
 
-    embeddings = np.asarray(embeddings, dtype="float32")
+def validate_embeddings(chunks, embeddings):
+    """
+    Validate and normalize embeddings before storing.
+    """
 
-    if embeddings.ndim != 2 or len(embeddings) == 0:
-        raise ValueError("Embeddings must be a non-empty 2D array.")
+    embeddings = np.asarray(
+        embeddings,
+        dtype="float32"
+    )
+
+    if embeddings.ndim != 2:
+        raise ValueError(
+            "Embeddings must be a 2-dimensional array."
+        )
+
+    if len(embeddings) == 0:
+        raise ValueError(
+            "No embeddings provided."
+        )
 
     if len(chunks) != len(embeddings):
-        raise ValueError("Chunks and embeddings count must match.")
+        raise ValueError(
+            "Number of chunks and embeddings must match."
+        )
+
+    if embeddings.shape[1] == 0:
+        raise ValueError(
+            "Embedding dimension cannot be zero."
+        )
+
+    if not np.isfinite(embeddings).all():
+        raise ValueError(
+            "Embeddings contain invalid values."
+        )
+
+    embeddings = embeddings.copy()
 
     faiss.normalize_L2(embeddings)
+
+    return embeddings
+
+
+# ==========================================
+# CREATE VECTOR STORE
+# ==========================================
+
+def create_vector_store(chunks, embeddings):
+    """
+    Create a new FAISS vector store.
+    """
+
+    embeddings = validate_embeddings(
+        chunks,
+        embeddings
+    )
 
     dimension = embeddings.shape[1]
 
     index = faiss.IndexFlatIP(dimension)
+
     index.add(embeddings)
 
-    faiss.write_index(index, str(INDEX_PATH))
+    faiss.write_index(
+        index,
+        str(INDEX_PATH)
+    )
 
     DATA_PATH.write_text(
-        json.dumps(chunks, indent=4, ensure_ascii=False),
+        json.dumps(
+            chunks,
+            ensure_ascii=False,
+            indent=2
+        ),
         encoding="utf-8"
     )
 
-    return index
+    return {
+        "message": "Vector store created successfully",
+        "total_chunks": len(chunks),
+        "dimension": dimension
+    }
 
+
+# ==========================================
+# ADD TO EXISTING VECTOR STORE
+# ==========================================
 
 def add_to_vector_store(chunks, embeddings):
-    """Add new document chunks without rebuilding the existing index."""
+    """
+    Add new document chunks to an existing FAISS index.
+    """
 
-    embeddings = np.asarray(embeddings, dtype="float32")
+    embeddings = validate_embeddings(
+        chunks,
+        embeddings
+    )
 
-    if embeddings.ndim != 2 or len(embeddings) == 0:
-        raise ValueError("Embeddings must be a non-empty 2D array.")
-
-    if len(chunks) != len(embeddings):
-        raise ValueError("Chunks and embeddings count must match.")
-
-    faiss.normalize_L2(embeddings)
-
-    # Create a new index if no previous index exists
-    if not INDEX_PATH.exists() and not DATA_PATH.exists():
-        return create_vector_store(chunks, embeddings)
-
-    # Avoid silently losing existing index data
-    if not INDEX_PATH.exists() or not DATA_PATH.exists():
+    if INDEX_PATH.exists() != DATA_PATH.exists():
         raise RuntimeError(
-            "FAISS index files are incomplete. "
-            "Please restore both index files before continuing."
+            "Vector store files are inconsistent."
         )
 
-    index = faiss.read_index(str(INDEX_PATH))
+    if not INDEX_PATH.exists():
+
+        return create_vector_store(
+            chunks,
+            embeddings
+        )
+
+    index = faiss.read_index(
+        str(INDEX_PATH)
+    )
 
     stored_chunks = json.loads(
         DATA_PATH.read_text(encoding="utf-8")
@@ -80,38 +157,48 @@ def add_to_vector_store(chunks, embeddings):
 
     if embeddings.shape[1] != index.d:
         raise ValueError(
-            "New embedding dimension does not match the existing index."
+            "Embedding dimension does not match existing index."
         )
 
-    # Add only the new embeddings
     index.add(embeddings)
 
-    # Add the corresponding chunks in the same order
     stored_chunks.extend(chunks)
 
-    # Save updated index and chunks
-    faiss.write_index(index, str(INDEX_PATH))
+    faiss.write_index(
+        index,
+        str(INDEX_PATH)
+    )
 
     DATA_PATH.write_text(
-        json.dumps(stored_chunks, indent=4, ensure_ascii=False),
+        json.dumps(
+            stored_chunks,
+            ensure_ascii=False,
+            indent=2
+        ),
         encoding="utf-8"
     )
 
-    return index
+    return {
+        "message": "Chunks added successfully",
+        "total_chunks": len(stored_chunks)
+    }
 
+
+# ==========================================
+# GET INDEXED CHUNKS
+# ==========================================
 
 def get_indexed_chunks():
-    """Return chunks already stored in the vector database."""
-
-    if not INDEX_PATH.exists() and not DATA_PATH.exists():
-        return []
+    """
+    Return all stored chunk metadata.
+    """
 
     if not INDEX_PATH.exists() or not DATA_PATH.exists():
-        raise RuntimeError(
-            "FAISS index files are incomplete."
-        )
+        return []
 
-    index = faiss.read_index(str(INDEX_PATH))
+    index = faiss.read_index(
+        str(INDEX_PATH)
+    )
 
     chunks = json.loads(
         DATA_PATH.read_text(encoding="utf-8")
@@ -125,56 +212,116 @@ def get_indexed_chunks():
     return chunks
 
 
-def search_vector_store(query_embedding, top_k=3):
-    """Search for the most relevant document chunks."""
+# ==========================================
+# SEARCH VECTOR STORE
+# ==========================================
+
+def search_vector_store(
+    query_embedding,
+    top_k=3,
+    document_id=None
+):
+    """
+    Search relevant document chunks using cosine similarity.
+
+    Args:
+        query_embedding: Query embedding generated by the embedding model.
+        top_k: Maximum number of results to return.
+        document_id: Optional document ID to restrict the search.
+
+    Returns:
+        List of dictionaries containing similarity scores and chunks.
+    """
 
     if not INDEX_PATH.exists() or not DATA_PATH.exists():
-        raise FileNotFoundError(
-            "Vector store has not been created yet."
-        )
+        return []
 
-    index = faiss.read_index(str(INDEX_PATH))
+    if top_k <= 0:
+        return []
+
+    index = faiss.read_index(
+        str(INDEX_PATH)
+    )
 
     chunks = json.loads(
         DATA_PATH.read_text(encoding="utf-8")
     )
-
-    query_embedding = np.asarray(
-        query_embedding,
-        dtype="float32"
-    ).reshape(1, -1)
-
-    faiss.normalize_L2(query_embedding)
-
-    if query_embedding.shape[1] != index.d:
-        raise ValueError(
-            "Query embedding dimension does not match the index."
-        )
 
     if index.ntotal != len(chunks):
         raise RuntimeError(
             "FAISS index and stored chunks are inconsistent."
         )
 
-    search_count = min(top_k, index.ntotal)
+    query_embedding = np.asarray(
+        query_embedding,
+        dtype="float32"
+    )
 
-    if search_count == 0:
+    if query_embedding.ndim == 1:
+        query_embedding = query_embedding.reshape(1, -1)
+
+    if (
+        query_embedding.ndim != 2
+        or query_embedding.shape[0] != 1
+    ):
+        raise ValueError(
+            "Query embedding must contain exactly one query vector."
+        )
+
+    if not np.isfinite(query_embedding).all():
+        raise ValueError(
+            "Query embedding contains invalid values."
+        )
+
+    if query_embedding.shape[1] != index.d:
+        raise ValueError(
+            "Query embedding dimension does not match FAISS index."
+        )
+
+    query_embedding = query_embedding.copy()
+
+    faiss.normalize_L2(query_embedding)
+
+    # Filter chunks by document ID when provided.
+    candidate_indices = [
+        i
+        for i, chunk in enumerate(chunks)
+        if (
+            document_id is None
+            or (
+                isinstance(chunk, dict)
+                and chunk.get("document_id") == document_id
+            )
+        )
+    ]
+
+    if not candidate_indices:
         return []
 
-    scores, indices = index.search(
-        query_embedding,
-        search_count
-    )
+    query_vector = query_embedding[0]
 
     results = []
 
-    for score, idx in zip(scores[0], indices[0]):
-        if idx == -1:
-            continue
+    # Calculate cosine similarity for selected chunks.
+    for idx in candidate_indices:
+
+        stored_vector = index.reconstruct(idx)
+
+        similarity = float(
+            np.dot(
+                query_vector,
+                stored_vector
+            )
+        )
 
         results.append({
-            "score": float(score),
+            "score": similarity,
             "chunk": chunks[idx]
         })
 
-    return results
+    results.sort(
+        key=lambda item: item["score"],
+        reverse=True
+    )
+
+    return results[:top_k]

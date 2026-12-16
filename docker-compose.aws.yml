@@ -1,0 +1,40 @@
+
+services:
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile.aws
+
+    env_file:
+      - ./backend/.env
+
+    environment:
+      EMBEDDING_PROVIDER: gemini
+      NEXORA_ENV: production
+      VECTOR_STORE_DIR: /app/vector_store_aws
+
+    expose:
+      - "8000"
+
+    volumes:
+      - ./backend/conversations.db:/app/conversations.db
+      - ./backend/uploads:/app/uploads
+      - ./backend/extracted_text:/app/extracted_text
+      - ./backend/metadata:/app/metadata
+      - ./backend/chunks:/app/chunks
+      - ./backend/vector_store_aws:/app/vector_store_aws
+
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+
+    ports:
+      - "80:80"
+
+    depends_on:
+      - backend
+
+    restart: unless-stopped

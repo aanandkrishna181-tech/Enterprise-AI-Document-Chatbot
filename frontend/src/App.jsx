@@ -4,6 +4,41 @@ import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import './App.css'
 
+const API_URL = import.meta.env.PROD ? '' : 'http://127.0.0.1:8000'
+const TOKEN_KEY = 'nexora_access_token'
+
+
+// Common API request function.
+async function apiRequest(path, options = {}, token = null) {
+  const headers = {
+    ...(options.headers || {}),
+  }
+
+  if (options.body && !headers['Content-Type']) {
+    headers['Content-Type'] = 'application/json'
+  }
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`
+  }
+
+  const response = await fetch(`${API_URL}${path}`, {
+    ...options,
+    headers,
+  })
+
+  const data = await response.json().catch(() => ({}))
+
+  if (!response.ok) {
+    throw new Error(
+      data.detail || `Request failed with status ${response.status}`
+    )
+  }
+
+  return data
+}
+
+
 function normalizeMarkdown(text) {
   return (text || '')
     .replace(/\\\*/g, '*')
@@ -11,97 +46,491 @@ function normalizeMarkdown(text) {
     .replace(/&nbsp;/g, ' ')
 }
 
+
 function App() {
-  const [activePage, setActivePage] = useState('Documents')
+  // Authentication state.
+  const [user, setUser] = useState(null)
+  const [authToken, setAuthToken] = useState(null)
+  const [authMode, setAuthMode] = useState('login')
+  const [authLoading, setAuthLoading] = useState(false)
+  const [authChecking, setAuthChecking] = useState(true)
+  const [authError, setAuthError] = useState('')
+  const [forgotMessage, setForgotMessage] = useState('')
 
-  const [file, setFile] = useState(null)
-  const [uploading, setUploading] = useState(false)
-  const [uploadMessage, setUploadMessage] = useState('')
-  const [documents, setDocuments] = useState([])
-  const [documentsLoading, setDocumentsLoading] = useState(true)
+  const [fullName, setFullName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [confirmPassword, setConfirmPassword] = useState('')
+  const [resetToken, setResetToken] = useState('')
 
+  // Existing dashboard state.
+  const [activePage, setActivePage] = useState('Chat')
   const [question, setQuestion] = useState('')
   const [messages, setMessages] = useState([])
   const [chatLoading, setChatLoading] = useState(false)
-  const [provider, setProvider] = useState('ollama')
+  const [provider, setProvider] = useState(import.meta.env.PROD ? 'gemini' : 'ollama')
 
-  // Load saved documents from backend
-  const loadDocuments = async () => {
-    try {
-      setDocumentsLoading(true)
+  const [conversationId, setConversationId] = useState(null)
+  const [conversations, setConversations] = useState([])
+  const [conversationsLoading, setConversationsLoading] = useState(false)
+  const [conversationError, setConversationError] = useState('')
 
-      const response = await fetch(
-        'http://127.0.0.1:8000/api/documents/list'
-      )
 
-      if (!response.ok) {
-        throw new Error('Unable to load documents.')
+  // Restore reset-link state or existing login session.
+  useEffect(() => {
+    const restoreSession = async () => {
+      const params = new URLSearchParams(window.location.search)
+      const tokenFromUrl = params.get('reset_token')
+
+      if (tokenFromUrl) {
+        setResetToken(tokenFromUrl)
+        setAuthMode('reset')
+        setAuthChecking(false)
+        return
       }
 
-      const data = await response.json()
-      setDocuments(data.documents || [])
-    } catch (error) {
-      setUploadMessage(error.message)
-    } finally {
-      setDocumentsLoading(false)
-    }
-  }
+      const savedToken = localStorage.getItem(TOKEN_KEY)
 
-  useEffect(() => {
-    loadDocuments()
+      if (!savedToken) {
+        setAuthChecking(false)
+        return
+      }
+
+      try {
+        const data = await apiRequest(
+          '/api/auth/me',
+          {},
+          savedToken
+        )
+
+        setAuthToken(savedToken)
+        setUser(data.user)
+      } catch (error) {
+        localStorage.removeItem(TOKEN_KEY)
+        setAuthToken(null)
+        setUser(null)
+      } finally {
+        setAuthChecking(false)
+      }
+    }
+
+    restoreSession()
   }, [])
 
-  // Upload document
-  const handleUpload = async () => {
-    if (!file) {
-      setUploadMessage('Please select a document first.')
-      return
-    }
 
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadMessage('File size must be less than 10 MB.')
-      return
-    }
+  // Register or log in.
+  const handleAuthSubmit = async (event) => {
+    event.preventDefault()
 
-    const formData = new FormData()
-    formData.append('file', file)
+    setAuthError('')
+    setForgotMessage('')
+    setAuthLoading(true)
 
     try {
-      setUploading(true)
-      setUploadMessage('Uploading document...')
+      const endpoint =
+        authMode === 'register'
+          ? '/api/auth/register'
+          : '/api/auth/login'
 
-      const response = await fetch(
-        'http://127.0.0.1:8000/api/documents/upload',
-        {
-          method: 'POST',
-          body: formData,
-        }
-      )
+      const requestBody =
+        authMode === 'register'
+          ? {
+              full_name: fullName.trim(),
+              email: email.trim(),
+              password,
+            }
+          : {
+              email: email.trim(),
+              password,
+            }
 
-      const data = await response.json()
+      const data = await apiRequest(endpoint, {
+        method: 'POST',
+        body: JSON.stringify(requestBody),
+      })
 
-      if (!response.ok) {
-        throw new Error(data.detail || 'Upload failed.')
+      if (!data.access_token || !data.user) {
+        throw new Error('Authentication response was incomplete.')
       }
 
-      setUploadMessage('Document uploaded successfully!')
-      setFile(null)
+      localStorage.setItem(TOKEN_KEY, data.access_token)
 
-      await loadDocuments()
+      setAuthToken(data.access_token)
+      setUser(data.user)
+
+      setPassword('')
+      setConfirmPassword('')
+      setAuthError('')
     } catch (error) {
-      setUploadMessage(`Upload failed: ${error.message}`)
+      setAuthError(error.message)
     } finally {
-      setUploading(false)
+      setAuthLoading(false)
     }
   }
 
-  // Ask AI assistant
+
+  // Request password-reset email.
+  const handleForgotPassword = async (event) => {
+    event.preventDefault()
+
+    setAuthError('')
+    setForgotMessage('')
+    setAuthLoading(true)
+
+    try {
+      const data = await apiRequest('/api/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          email: email.trim(),
+        }),
+      })
+
+      setForgotMessage(
+        data.message ||
+        'If an account exists with this email, a password-reset link will be sent.'
+      )
+    } catch (error) {
+      setAuthError(error.message)
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
+
+  // Submit new password.
+  const handleResetPassword = async (event) => {
+    event.preventDefault()
+
+    setAuthError('')
+    setForgotMessage('')
+
+    if (password.length < 8) {
+      setAuthError('Your new password must contain at least 8 characters.')
+      return
+    }
+
+    if (password !== confirmPassword) {
+      setAuthError('Passwords do not match. Please try again.')
+      return
+    }
+
+    if (!resetToken) {
+      setAuthError('Reset token is missing. Please request a new reset link.')
+      return
+    }
+
+    setAuthLoading(true)
+
+    try {
+      const data = await apiRequest('/api/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify({
+          token: resetToken,
+          new_password: password,
+        }),
+      })
+
+      // Clear the old login session so the user logs in again.
+      localStorage.removeItem(TOKEN_KEY)
+
+      setAuthToken(null)
+      setUser(null)
+
+      // Remove the reset token from the browser URL.
+      window.history.replaceState(
+        {},
+        document.title,
+        window.location.pathname
+      )
+
+      setResetToken('')
+      setPassword('')
+      setConfirmPassword('')
+      setAuthError('')
+      setAuthMode('login')
+
+      setForgotMessage(
+        data.message ||
+        'Password reset successful. You can now log in.'
+      )
+
+    } catch (error) {
+      setAuthError(error.message)
+    } finally {
+      setAuthLoading(false)
+    }
+  }
+
+
+  // Switch authentication screen.
+  const switchAuthMode = (mode) => {
+    setAuthMode(mode)
+    setAuthError('')
+    setForgotMessage('')
+    setPassword('')
+    setConfirmPassword('')
+
+    if (mode !== 'reset') {
+      setResetToken('')
+
+      if (window.location.search.includes('reset_token')) {
+        window.history.replaceState(
+          {},
+          document.title,
+          window.location.pathname
+        )
+      }
+    }
+  }
+
+
+  // Log out.
+  const handleLogout = () => {
+    localStorage.removeItem(TOKEN_KEY)
+
+    setAuthToken(null)
+    setUser(null)
+
+    setConversations([])
+    setMessages([])
+    setConversationId(null)
+    setQuestion('')
+
+    setActivePage('Chat')
+    setConversationError('')
+    setAuthError('')
+    setForgotMessage('')
+    setPassword('')
+    setConfirmPassword('')
+    setAuthMode('login')
+  }
+
+
+  // Load user conversations.
+  const loadConversations = async () => {
+    try {
+      setConversationsLoading(true)
+
+      const data = await apiRequest(
+        '/api/conversations/',
+        {},
+        authToken
+      )
+
+      const saved = Array.isArray(data)
+        ? data
+        : data.conversations || []
+
+      setConversations(saved)
+
+      return saved
+    } catch (error) {
+      setConversationError(error.message)
+      return []
+    } finally {
+      setConversationsLoading(false)
+    }
+  }
+
+
+  // Create conversation.
+  const createConversation = async (title = 'New Chat') => {
+    const data = await apiRequest(
+      '/api/conversations/',
+      {
+        method: 'POST',
+        body: JSON.stringify({ title }),
+      },
+      authToken
+    )
+
+    return data.conversation
+  }
+
+
+  // Save message.
+  const saveConversationMessage = async (id, role, text) => {
+    return await apiRequest(
+      `/api/conversations/${id}/messages`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ role, text }),
+      },
+      authToken
+    )
+  }
+
+
+  // Load conversation.
+  const loadConversation = async (id) => {
+    try {
+      setConversationError('')
+
+      const data = await apiRequest(
+        `/api/conversations/${id}`,
+        {},
+        authToken
+      )
+
+      setConversationId(id)
+
+      setMessages(
+        (data.messages || []).map((message) => ({
+          role: message.role,
+          text: message.text,
+          provider: '',
+          fallbackUsed: false,
+        }))
+      )
+
+      return true
+    } catch (error) {
+      setConversationError(error.message)
+      return false
+    }
+  }
+
+
+  const handleOpenConversation = async (id) => {
+    if (chatLoading) return
+
+    const success = await loadConversation(id)
+
+    if (success) {
+      setActivePage('Chat')
+      setQuestion('')
+    }
+  }
+
+
+  // New chat.
+  const handleNewChat = async () => {
+    if (chatLoading) return
+
+    try {
+      setConversationError('')
+
+      const conversation = await createConversation('New Chat')
+
+      setConversationId(conversation.conversation_id)
+      setMessages([])
+      setQuestion('')
+      setActivePage('Chat')
+
+      await loadConversations()
+    } catch (error) {
+      setConversationError(error.message)
+    }
+  }
+
+
+  // Rename conversation.
+  const handleRenameConversation = async (conversation, event) => {
+    event.stopPropagation()
+
+    const newTitle = window.prompt(
+      'Enter the new conversation title:',
+      conversation.title
+    )
+
+    if (newTitle === null) return
+
+    if (!newTitle.trim()) {
+      setConversationError('Conversation title cannot be empty.')
+      return
+    }
+
+    try {
+      setConversationError('')
+
+      await apiRequest(
+        `/api/conversations/${conversation.conversation_id}`,
+        {
+          method: 'PATCH',
+          body: JSON.stringify({
+            title: newTitle.trim(),
+          }),
+        },
+        authToken
+      )
+
+      await loadConversations()
+    } catch (error) {
+      setConversationError(error.message)
+    }
+  }
+
+
+  // Delete conversation.
+  const handleDeleteConversation = async (conversation, event) => {
+    event.stopPropagation()
+
+    const confirmed = window.confirm(
+      `Delete "${conversation.title}"? This action cannot be undone.`
+    )
+
+    if (!confirmed) return
+
+    try {
+      setConversationError('')
+
+      await apiRequest(
+        `/api/conversations/${conversation.conversation_id}`,
+        {
+          method: 'DELETE',
+        },
+        authToken
+      )
+
+      setConversations((previous) =>
+        previous.filter(
+          (item) =>
+            item.conversation_id !== conversation.conversation_id
+        )
+      )
+
+      if (conversationId === conversation.conversation_id) {
+        setConversationId(null)
+        setMessages([])
+        setQuestion('')
+        setActivePage('History')
+      }
+    } catch (error) {
+      setConversationError(error.message)
+    }
+  }
+
+
+  // Restore conversations after login.
+  useEffect(() => {
+    if (!user || !authToken) return
+
+    const restoreConversations = async () => {
+      const saved = await loadConversations()
+
+      if (saved.length > 0) {
+        const sorted = [...saved].sort(
+          (a, b) =>
+            new Date(b.updated_at || b.created_at) -
+            new Date(a.updated_at || a.created_at)
+        )
+
+        await loadConversation(sorted[0].conversation_id)
+      }
+    }
+
+    restoreConversations()
+  }, [user, authToken])
+
+
+  // Send AI message.
   const handleSendMessage = async () => {
     const currentQuestion = question.trim()
 
-    if (!currentQuestion || chatLoading) {
-      return
-    }
+    if (!currentQuestion || chatLoading) return
+
+    const previousMessages = messages
+    const currentProvider = import.meta.env.PROD ? 'gemini' : provider
 
     setMessages((previous) => [
       ...previous,
@@ -113,407 +542,565 @@ function App() {
 
     setQuestion('')
     setChatLoading(true)
+    setConversationError('')
 
     try {
-      const response = await fetch(
-        'http://127.0.0.1:8000/api/chat/ask',
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            question: currentQuestion,
-            top_k: 3,
-            provider: provider,
-          }),
-        }
+      let currentConversationId = conversationId
+
+      if (!currentConversationId) {
+        const conversation = await createConversation(currentQuestion)
+
+        currentConversationId = conversation.conversation_id
+        setConversationId(currentConversationId)
+      }
+
+      await saveConversationMessage(
+        currentConversationId,
+        'user',
+        currentQuestion
       )
 
-      const data = await response.json()
+      const conversationHistory = previousMessages
+        .slice(-10)
+        .map((message) => ({
+          role: message.role,
+          text: message.text,
+        }))
 
-      if (!response.ok) {
-        throw new Error(
-          data.detail || 'Unable to get an answer.'
-        )
-      }
+      const data = await apiRequest(
+        '/api/assistant/ask',
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            question: currentQuestion,
+            mode: 'general',
+            provider: currentProvider,
+            history: conversationHistory,
+          }),
+        },
+        authToken
+      )
+
+      const answer =
+        data.answer || 'The AI returned an empty response.'
+
+      await saveConversationMessage(
+        currentConversationId,
+        'assistant',
+        answer
+      )
 
       setMessages((previous) => [
         ...previous,
         {
           role: 'assistant',
-          text: data.answer || 'The AI returned an empty response.',
-          sources: data.sources || [],
-          provider: data.provider,
+          text: answer,
+          provider: data.provider || currentProvider,
           fallbackUsed: data.fallback_used || false,
         },
       ])
 
+      await loadConversations()
     } catch (error) {
+      setConversationError(error.message)
+
       setMessages((previous) => [
         ...previous,
         {
           role: 'assistant',
           text: `Error: ${error.message}`,
-          sources: [],
+          provider: '',
+          fallbackUsed: false,
         },
       ])
-
     } finally {
       setChatLoading(false)
     }
   }
 
-  const menuItems = [
-    { name: 'Overview', icon: '▦' },
-    { name: 'Documents', icon: '▤' },
-    { name: 'AI Assistant', icon: '✧' },
-    { name: 'History', icon: '◷' },
-  ]
 
+  const handleKeyDown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault()
+      handleSendMessage()
+    }
+  }
+
+
+  const sortedConversations = [...conversations].sort(
+    (a, b) =>
+      new Date(b.updated_at || b.created_at) -
+      new Date(a.updated_at || a.created_at)
+  )
+
+
+  // Loading screen.
+  if (authChecking) {
+    return (
+      <div style={loadingScreenStyle}>
+        Loading Nexora AI...
+      </div>
+    )
+  }
+
+
+  // Authentication screens.
+  if (authMode === 'reset' || !user || !authToken) {
+    return (
+      <div style={authPageStyle}>
+        <div style={authCardStyle}>
+
+          <div style={authBrandStyle}>
+            <div style={authLogoStyle}>N</div>
+
+            <h1 style={authTitleStyle}>Nexora AI</h1>
+
+            <p style={authSubtitleStyle}>
+              Your Intelligent AI Workspace
+            </p>
+
+            <p style={authTaglineStyle}>
+              General AI · Cloud & DevOps
+            </p>
+          </div>
+
+
+          <h2 style={authHeadingStyle}>
+            {authMode === 'login'
+              ? 'Welcome back'
+              : authMode === 'register'
+                ? 'Create your account'
+                : authMode === 'forgot'
+                  ? 'Forgot your password?'
+                  : 'Reset your password'}
+          </h2>
+
+          <p style={authDescriptionStyle}>
+            {authMode === 'login'
+              ? 'Log in to continue to your workspace.'
+              : authMode === 'register'
+                ? 'Register to start using Nexora AI.'
+                : authMode === 'forgot'
+                  ? 'Enter your registered email address to receive a password-reset link.'
+                  : 'Create a new password for your Nexora AI account.'}
+          </p>
+
+
+          {authError && (
+            <div role="alert" style={authErrorStyle}>
+              {authError}
+            </div>
+          )}
+
+
+          <form
+            onSubmit={
+              authMode === 'forgot'
+                ? handleForgotPassword
+                : authMode === 'reset'
+                  ? handleResetPassword
+                  : handleAuthSubmit
+            }
+          >
+
+            {authMode === 'register' && (
+              <div style={authFieldStyle}>
+                <label htmlFor="full-name" style={authLabelStyle}>
+                  Full name
+                </label>
+
+                <input
+                  id="full-name"
+                  type="text"
+                  value={fullName}
+                  onChange={(event) => setFullName(event.target.value)}
+                  placeholder="Enter your full name"
+                  minLength={2}
+                  maxLength={120}
+                  required
+                  style={authInputStyle}
+                />
+              </div>
+            )}
+
+
+            {authMode !== 'reset' && (
+              <div style={authFieldStyle}>
+                <label htmlFor="email" style={authLabelStyle}>
+                  Email address
+                </label>
+
+                <input
+                  id="email"
+                  type="email"
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  placeholder="Enter your email"
+                  autoComplete="email"
+                  required
+                  style={authInputStyle}
+                />
+              </div>
+            )}
+
+
+            {authMode !== 'forgot' && (
+              <div style={authPasswordFieldStyle}>
+                <label htmlFor="password" style={authLabelStyle}>
+                  {authMode === 'reset' ? 'New password' : 'Password'}
+                </label>
+
+                <input
+                  id="password"
+                  type="password"
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                  placeholder={
+                    authMode === 'reset'
+                      ? 'Enter your new password'
+                      : 'Enter your password'
+                  }
+                  autoComplete={
+                    authMode === 'login'
+                      ? 'current-password'
+                      : 'new-password'
+                  }
+                  minLength={
+                    authMode === 'register' || authMode === 'reset'
+                      ? 8
+                      : 1
+                  }
+                  maxLength={128}
+                  required
+                  style={authInputStyle}
+                />
+
+                {(authMode === 'register' || authMode === 'reset') && (
+                  <p style={authHintStyle}>
+                    Use at least 8 characters.
+                  </p>
+                )}
+
+                {authMode === 'login' && (
+                  <div style={forgotLinkContainerStyle}>
+                    <button
+                      type="button"
+                      onClick={() => switchAuthMode('forgot')}
+                      style={forgotLinkStyle}
+                    >
+                      Forgot Password?
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+
+            {authMode === 'reset' && (
+              <div style={authFieldStyle}>
+                <label
+                  htmlFor="confirm-password"
+                  style={authLabelStyle}
+                >
+                  Confirm new password
+                </label>
+
+                <input
+                  id="confirm-password"
+                  type="password"
+                  value={confirmPassword}
+                  onChange={(event) =>
+                    setConfirmPassword(event.target.value)
+                  }
+                  placeholder="Enter your new password again"
+                  autoComplete="new-password"
+                  minLength={8}
+                  maxLength={128}
+                  required
+                  style={authInputStyle}
+                />
+              </div>
+            )}
+
+
+            <button
+              type="submit"
+              disabled={authLoading}
+              style={{
+                ...authSubmitStyle,
+                opacity: authLoading ? 0.7 : 1,
+                cursor: authLoading ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {authLoading
+                ? 'Please wait...'
+                : authMode === 'login'
+                  ? 'Login'
+                  : authMode === 'register'
+                    ? 'Create Account'
+                    : authMode === 'forgot'
+                      ? 'Send Reset Link'
+                      : 'Reset Password'}
+            </button>
+
+          </form>
+
+
+          {forgotMessage && (
+            <div role="status" style={forgotSuccessStyle}>
+              {forgotMessage}
+            </div>
+          )}
+
+
+          <div style={authSwitchContainerStyle}>
+            {authMode === 'login'
+              ? "Don't have an account?"
+              : authMode === 'register'
+                ? 'Already have an account?'
+                : 'Remember your password?'}
+
+            <button
+              type="button"
+              onClick={() =>
+                switchAuthMode(
+                  authMode === 'login' ? 'register' : 'login'
+                )
+              }
+              style={authSwitchButtonStyle}
+            >
+              {authMode === 'login' ? 'Register' : 'Login'}
+            </button>
+          </div>
+
+
+          <p style={authFooterStyle}>
+            Nexora AI · Secure Personal Workspace
+          </p>
+
+        </div>
+      </div>
+    )
+  }
+
+
+  // Authenticated dashboard.
   return (
     <div className="dashboard">
 
-      {/* SIDEBAR */}
       <aside className="sidebar">
-        <div className="sidebar-brand">
-          <div className="brand-logo">D</div>
 
-          <div>
-            <h2>DocuMind</h2>
-            <span>ENTERPRISE AI</span>
+        <div className="sidebar-brand">
+          <div className="brand-logo">N</div>
+
+          <div className="brand-text">
+            <h2>Nexora</h2>
+            <span>YOUR INTELLIGENT AI WORKSPACE</span>
           </div>
         </div>
+
+
+        <button
+          className="new-chat-button"
+          onClick={handleNewChat}
+          disabled={chatLoading}
+        >
+          + New Chat
+        </button>
+
 
         <div className="sidebar-section">
           <p className="sidebar-label">WORKSPACE</p>
 
-          {menuItems.map((item) => (
-            <button
-              key={item.name}
-              className={`menu-item ${
-                activePage === item.name ? 'active' : ''
-              }`}
-              onClick={() => setActivePage(item.name)}
-            >
-              <span className="menu-icon">{item.icon}</span>
-              {item.name}
-            </button>
-          ))}
+          <button
+            className={`menu-item ${activePage === 'Chat' ? 'active' : ''}`}
+            onClick={() => setActivePage('Chat')}
+          >
+            <span>✧</span>
+            AI Chat
+          </button>
+
+          <button
+            className={`menu-item ${activePage === 'History' ? 'active' : ''}`}
+            onClick={() => setActivePage('History')}
+          >
+            <span>✧</span>
+            Chat History
+          </button>
         </div>
 
-        <div className="sidebar-bottom">
-          <div className="sidebar-help">
-            <span>?</span>
 
-            <div>
-              <strong>Need help?</strong>
-              <p>Contact your administrator</p>
-            </div>
+        <section className="sidebar-history">
+          <p className="sidebar-label sidebar-history-heading">
+            RECENT CONVERSATIONS
+          </p>
+
+          <div className="sidebar-history-list">
+
+            {conversationsLoading && conversations.length === 0 && (
+              <p className="sidebar-empty">
+                Loading conversations...
+              </p>
+            )}
+
+            {!conversationsLoading && conversations.length === 0 && (
+              <p className="sidebar-empty">
+                No conversations yet
+              </p>
+            )}
+
+            {sortedConversations.slice(0, 30).map((conversation) => (
+              <button
+                className={`history-link ${
+                  conversation.conversation_id === conversationId
+                    ? 'active'
+                    : ''
+                }`}
+                key={conversation.conversation_id}
+                onClick={() =>
+                  handleOpenConversation(conversation.conversation_id)
+                }
+                title={conversation.title}
+                type="button"
+              >
+                <span className="history-link-text">
+                  {conversation.title || 'Untitled conversation'}
+                </span>
+              </button>
+            ))}
+
           </div>
+        </section>
+
+
+        <div className="sidebar-bottom">
 
           <div className="profile">
-            <div className="avatar">A</div>
+            <div className="avatar">
+              {(user.full_name || 'U').charAt(0).toUpperCase()}
+            </div>
 
-            <div>
-              <strong>Administrator</strong>
-              <p>Workspace Admin</p>
+            <div className="profile-text">
+              <strong>{user.full_name}</strong>
+              <p>{user.email}</p>
             </div>
           </div>
+
+
+          <button
+            type="button"
+            onClick={handleLogout}
+            style={logoutButtonStyle}
+          >
+            ↪ Logout
+          </button>
+
         </div>
       </aside>
 
-      {/* MAIN AREA */}
+
       <main className="main-area">
 
         <header className="topbar">
           <div>
-            <span className="breadcrumb">Workspace /</span>
-            <strong>{activePage}</strong>
+            <span className="breadcrumb">Nexora / </span>
+            <strong>
+              {activePage === 'Chat' ? 'AI Assistant' : 'Chat History'}
+            </strong>
           </div>
 
           <div className="topbar-right">
-            <div className="online-status">
-              <span></span>
-              System Online
-            </div>
+            <div className="online-status">AI Assistant</div>
 
-            <div className="top-avatar">A</div>
+            <div className="top-avatar">
+              {(user.full_name || 'U').charAt(0).toUpperCase()}
+            </div>
           </div>
         </header>
 
+
         <div className="page-content">
 
-          <section className="page-heading">
-            <div>
-              <p className="eyebrow">
-                YOUR KNOWLEDGE WORKSPACE
-              </p>
-
-              <h1>{activePage}</h1>
-
-              <p className="subtitle">
-                Manage your company knowledge with intelligent AI.
-              </p>
-            </div>
-          </section>
-
-          {/* OVERVIEW PAGE */}
-          {activePage === 'Overview' && (
-            <>
-              <section className="stats-grid">
-
-                <div className="stat-card">
-                  <div className="stat-icon blue">▤</div>
-                  <p>Total Documents</p>
-                  <h2>{documents.length}</h2>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-icon green">✓</div>
-                  <p>Processed Documents</p>
-
-                  <h2>
-                    {
-                      documents.filter(
-                        (doc) =>
-                          doc.status === 'processed' ||
-                          doc.status === 'indexed'
-                      ).length
-                    }
-                  </h2>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-icon purple">✧</div>
-                  <p>AI Assistant</p>
-                  <h2>Ready</h2>
-                </div>
-
-              </section>
-
-              <section className="documents-panel">
-                <h2>Welcome to DocuMind</h2>
-                <p>Your enterprise AI knowledge assistant.</p>
-
-                <button
-                  className="primary-button"
-                  onClick={() => setActivePage('Documents')}
-                >
-                  Manage Documents →
-                </button>
-
-                <button
-                  className="primary-button secondary-button"
-                  onClick={() => setActivePage('AI Assistant')}
-                >
-                  Open AI Assistant →
-                </button>
-              </section>
-            </>
-          )}
-
-          {/* DOCUMENTS PAGE */}
-          {activePage === 'Documents' && (
-            <>
-              <section className="stats-grid">
-
-                <div className="stat-card">
-                  <div className="stat-icon blue">▤</div>
-                  <p>Total Documents</p>
-                  <h2>{documents.length}</h2>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-icon green">✓</div>
-                  <p>Processed</p>
-
-                  <h2>
-                    {
-                      documents.filter(
-                        (doc) =>
-                          doc.status === 'processed' ||
-                          doc.status === 'indexed'
-                      ).length
-                    }
-                  </h2>
-                </div>
-
-                <div className="stat-card">
-                  <div className="stat-icon purple">✧</div>
-                  <p>AI Assistant</p>
-                  <h2>Ready</h2>
-                </div>
-
-              </section>
-
-              <section className="upload-panel">
-
-                <div className="panel-heading">
-                  <div>
-                    <h2>Upload Documents</h2>
-                    <p>Add documents to your AI knowledge base.</p>
-                  </div>
-
-                  <span className="panel-badge">
-                    SECURE UPLOAD
-                  </span>
-                </div>
-
-                <label className="dropzone">
-                  <div className="cloud-icon">↑</div>
-
-                  <h3>
-                    {file
-                      ? file.name
-                      : 'Choose a document to upload'}
-                  </h3>
-
-                  <p>PDF, DOCX or TXT · Maximum size 10 MB</p>
-
-                  <span className="browse-button">
-                    Browse Files
-                  </span>
-
-                  <input
-                    type="file"
-                    accept=".pdf,.docx,.txt"
-                    onChange={(event) => {
-                      setFile(event.target.files[0] || null)
-                      setUploadMessage('')
-                    }}
-                  />
-                </label>
-
-                <div className="upload-footer">
-                  <span>Supported: PDF, DOCX, TXT</span>
-                  <span>Maximum: 10 MB</span>
-                </div>
-
-                <button
-                  className="primary-button"
-                  onClick={handleUpload}
-                  disabled={uploading}
-                >
-                  {uploading
-                    ? 'Uploading...'
-                    : 'Upload Document →'}
-                </button>
-
-                {uploadMessage && (
-                  <div className="upload-message">
-                    {uploadMessage}
-                  </div>
-                )}
-
-              </section>
-
-              <section className="documents-panel">
-
-                <div className="panel-heading">
-                  <div>
-                    <h2>Recent Documents</h2>
-                    <p>Your saved uploaded files.</p>
-                  </div>
-
-                  <span className="document-count">
-                    {documents.length} Documents
-                  </span>
-                </div>
-
-                {documentsLoading ? (
-                  <div className="empty-state">
-                    <p>Loading documents...</p>
-                  </div>
-                ) : documents.length === 0 ? (
-                  <div className="empty-state">
-                    <span>▤</span>
-                    <h3>No documents yet</h3>
-                    <p>
-                      Upload your first document to get started.
-                    </p>
-                  </div>
-                ) : (
-                  documents.map((doc) => (
-                    <div
-                      className="document-row"
-                      key={doc.document_id}
-                    >
-                      <div className="pdf-icon">DOC</div>
-
-                      <div className="document-info">
-                        <strong>{doc.original_filename}</strong>
-
-                        <p>
-                          {doc.page_count > 0
-                            ? `${doc.page_count} pages`
-                            : 'Page count unavailable'}
-
-                          {' · '}
-
-                          {doc.chunk_count} chunks
-                        </p>
-                      </div>
-
-                      <span className="processed-badge">
-                        ✓ {doc.status}
-                      </span>
-                    </div>
-                  ))
-                )}
-
-              </section>
-            </>
-          )}
-
-          {/* AI ASSISTANT PAGE */}
-          {activePage === 'AI Assistant' && (
+          {activePage === 'Chat' && (
             <section className="chat-panel">
 
               <div className="chat-header">
-                <div className="stat-icon purple">✧</div>
+                <div className="chat-heading">
+                  <div className="stat-icon purple">✧</div>
 
-                <div>
-                  <h2>Document AI Assistant</h2>
-                  <p>
-                    Ask questions about your uploaded documents.
-                  </p>
+                  <div>
+                    <h2>Nexora AI</h2>
+                    <p>Your general-purpose AI assistant</p>
+                  </div>
                 </div>
 
-                <span className="chat-status">AI READY</span>
+                <span className="chat-status">READY</span>
               </div>
 
-              {/* AI PROVIDER SELECTOR */}
+
               <div className="provider-selector">
                 <label htmlFor="provider-select">
                   AI Provider
                 </label>
 
-                <select
-                  id="provider-select"
-                  value={provider}
-                  onChange={(event) =>
-                    setProvider(event.target.value)
-                  }
-                  disabled={chatLoading}
-                >
-                  <option value="ollama">
-                    Ollama (local AI)
-                  </option>
+                {import.meta.env.PROD ? (
+                  <>
+                    <select
+                      id="provider-select"
+                      value="gemini"
+                      disabled
+                    >
+                      <option value="gemini">Gemini (Cloud AI)</option>
+                    </select>
+                    <p>Powered by Google Gemini.</p>
+                  </>
+                ) : (
+                  <>
+                    <select
+                      id="provider-select"
+                      value={provider}
+                      onChange={(event) => setProvider(event.target.value)}
+                      disabled={chatLoading}
+                    >
+                      <option value="ollama">Ollama (Local AI)</option>
+                      <option value="gemini">Gemini (Cloud AI)</option>
+                    </select>
 
-                  <option value="gemini">
-                    Gemini (automatic Ollama fallback)
-                  </option>
-                </select>
-
-                <p>
-                  {provider === 'gemini'
-                    ? 'Gemini will be tried first. Ollama will be used automatically if Gemini is unavailable.'
-                    : 'Questions will be answered directly using your local Ollama model.'}
-                </p>
+                    <p>
+                      {provider === 'gemini'
+                        ? 'Using Google Gemini Cloud AI.'
+                        : 'Using Ollama Local AI.'}
+                    </p>
+                  </>
+                )}
               </div>
 
-              {/* CHAT MESSAGES */}
+
+              <div className="chat-actions">
+                <span>
+                  {messages.filter(
+                    (message) => message.role === 'user'
+                  ).length}
+                  {' '}questions in this conversation
+                </span>
+
+                <button
+                  type="button"
+                  onClick={handleNewChat}
+                  disabled={chatLoading}
+                >
+                  + New Chat
+                </button>
+              </div>
+
+
+              {conversationError && (
+                <div className="upload-message">
+                  {conversationError}
+                </div>
+              )}
+
+
               <div className="chat-messages">
 
                 {messages.length === 0 && (
@@ -523,86 +1110,47 @@ function App() {
                     <h2>How can I help you?</h2>
 
                     <p>
-                      Ask anything about your uploaded company documents.
+                      Ask me anything. I can help with learning,
+                      programming, technology, writing, mathematics,
+                      business and everyday questions.
                     </p>
 
                     <div className="suggestion">
-                      "What is CI/CD pipeline?"
+                      Try: "Explain artificial intelligence in simple terms."
                     </div>
                   </div>
                 )}
 
-                {messages.map((msg, index) => (
+
+                {messages.map((message, index) => (
                   <div
-                    className={`chat-message ${msg.role}`}
-                    key={index}
+                    className={`chat-message ${message.role}`}
+                    key={`${index}-${message.role}`}
                   >
                     <strong>
-                      {msg.role === 'user'
-                        ? 'You'
-                        : 'AI Assistant'}
+                      {message.role === 'user' ? 'You' : 'Nexora AI'}
                     </strong>
 
-                    {msg.role === 'assistant' ? (
+                    {message.role === 'assistant' ? (
                       <div className="markdown-answer">
-                        <ReactMarkdown
-                          remarkPlugins={[remarkGfm]}
-                        >
-                          {normalizeMarkdown(msg.text)}
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {normalizeMarkdown(message.text)}
                         </ReactMarkdown>
                       </div>
                     ) : (
-                      <p>{msg.text}</p>
+                      <p>{message.text}</p>
                     )}
 
-                    {msg.role === 'assistant' && msg.provider && (
+                    {message.role === 'assistant' && message.provider && (
                       <div className="provider-info">
-                        Answered using: {msg.provider}
-
-                        {msg.fallbackUsed &&
-                          ' (Gemini unavailable; automatic fallback used)'}
+                        Answered using: {message.provider}
+                        {message.fallbackUsed &&
+                          ' (Automatic provider fallback used)'}
                       </div>
                     )}
-
-                    {msg.sources?.length > 0 && (
-                      <div className="sources">
-
-                        <strong>📚 Document Sources</strong>
-
-                        {msg.sources.map((source, sourceIndex) => (
-                          <div
-                            className="source-item"
-                            key={sourceIndex}
-                          >
-                            <div>
-                              📄{' '}
-
-                              <strong>
-                                {source.document ||
-                                  'Unknown document'}
-                              </strong>
-                            </div>
-
-                            <div className="source-details">
-                              <span>
-                                {source.page
-                                  ? `Page ${source.page}`
-                                  : 'Page unavailable'}
-                              </span>
-
-                              <span>
-                                Similarity:{' '}
-                                {(Number(source.score) * 100).toFixed(1)}%
-                              </span>
-                            </div>
-                          </div>
-                        ))}
-
-                      </div>
-                    )}
-
                   </div>
                 ))}
+
 
                 {chatLoading && (
                   <div className="typing-indicator">
@@ -615,70 +1163,127 @@ function App() {
 
               </div>
 
-              {/* CHAT INPUT */}
-              <div className="chat-input-area">
 
-                <input
-                  type="text"
+              <div className="chat-input-area">
+                <textarea
                   value={question}
-                  onChange={(event) =>
-                    setQuestion(event.target.value)
-                  }
-                  onKeyDown={(event) => {
-                    if (
-                      event.key === 'Enter' &&
-                      !event.shiftKey
-                    ) {
-                      event.preventDefault()
-                      handleSendMessage()
-                    }
-                  }}
-                  placeholder="Ask a question about your documents..."
+                  onChange={(event) => setQuestion(event.target.value)}
+                  onKeyDown={handleKeyDown}
+                  placeholder="Ask Nexora anything..."
                   disabled={chatLoading}
+                  rows={2}
                 />
 
                 <button
+                  type="button"
                   onClick={handleSendMessage}
-                  disabled={chatLoading || !question.trim()}
+                  disabled={!question.trim() || chatLoading}
                 >
-                  {chatLoading ? '...' : 'Send ↑'}
+                  {chatLoading ? 'Thinking...' : 'Send ✧'}
                 </button>
-
               </div>
 
+
               <p className="chat-disclaimer">
-                AI responses are based on retrieved document content.
-                Please verify important information.
+                AI responses may occasionally be inaccurate.
+                Verify important information before relying on it.
               </p>
 
             </section>
           )}
 
-          {/* HISTORY PAGE */}
+
           {activePage === 'History' && (
             <section className="documents-panel">
 
-              <h2>Chat History</h2>
-              <p>Your current session conversations.</p>
+              <div className="panel-heading">
+                <div>
+                  <h2>Chat History</h2>
+                  <p>Your saved conversations</p>
+                </div>
 
-              {messages.length === 0 ? (
+                <button
+                  className="primary-button"
+                  onClick={handleNewChat}
+                  disabled={chatLoading}
+                >
+                  + New Chat
+                </button>
+              </div>
+
+
+              {conversationError && (
+                <div className="upload-message">
+                  {conversationError}
+                </div>
+              )}
+
+
+              {conversationsLoading ? (
+                <div className="empty-state">
+                  <p>Loading conversations...</p>
+                </div>
+              ) : conversations.length === 0 ? (
                 <div className="empty-state">
                   <span>◷</span>
                   <h3>No conversations yet</h3>
-                  <p>Your conversations will appear here.</p>
+                  <p>Your saved conversations will appear here.</p>
                 </div>
               ) : (
-                messages
-                  .filter((msg) => msg.role === 'user')
-                  .map((msg, index) => (
-                    <div
-                      className="history-row"
-                      key={index}
-                    >
+                sortedConversations.map((conversation) => (
+                  <div
+                    className="history-row"
+                    key={conversation.conversation_id}
+                    onClick={() =>
+                      handleOpenConversation(conversation.conversation_id)
+                    }
+                    role="button"
+                    tabIndex={0}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        handleOpenConversation(conversation.conversation_id)
+                      }
+                    }}
+                  >
+                    <div className="history-row-info">
                       <span>◷</span>
-                      {msg.text}
+
+                      <div className="history-row-details">
+                        <strong>{conversation.title}</strong>
+
+                        <p>
+                          {conversation.updated_at
+                            ? new Date(
+                                conversation.updated_at
+                              ).toLocaleString()
+                            : ''}
+                        </p>
+                      </div>
                     </div>
-                  ))
+
+                    <div className="history-row-actions">
+                      <button
+                        type="button"
+                        title="Rename conversation"
+                        onClick={(event) =>
+                          handleRenameConversation(conversation, event)
+                        }
+                      >
+                        ✏️
+                      </button>
+
+                      <button
+                        type="button"
+                        title="Delete conversation"
+                        onClick={(event) =>
+                          handleDeleteConversation(conversation, event)
+                        }
+                      >
+                        🗑️
+                      </button>
+                    </div>
+                  </div>
+                ))
               )}
 
             </section>
@@ -686,15 +1291,212 @@ function App() {
 
         </div>
 
+
         <footer className="main-footer">
-          DocuMind Enterprise AI
-          <span>·</span>
-          Powered by React and FastAPI
+          Nexora AI <span>·</span> Powered by React and FastAPI
         </footer>
 
       </main>
     </div>
   )
 }
+
+
+// Authentication styles.
+const loadingScreenStyle = {
+  minHeight: '100vh',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  background: '#f5f6fb',
+  color: '#5146a5',
+  fontSize: '17px',
+}
+
+const authPageStyle = {
+  minHeight: '100vh',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  padding: '24px',
+  background: 'linear-gradient(135deg, #eef0ff, #f8f9ff)',
+  fontFamily: 'Arial, sans-serif',
+}
+
+const authCardStyle = {
+  width: '100%',
+  maxWidth: '430px',
+  boxSizing: 'border-box',
+  background: '#ffffff',
+  padding: '38px',
+  borderRadius: '18px',
+  boxShadow: '0 15px 50px rgba(40, 40, 90, 0.12)',
+}
+
+const authBrandStyle = {
+  textAlign: 'center',
+  marginBottom: '30px',
+}
+
+const authLogoStyle = {
+  width: '58px',
+  height: '58px',
+  margin: '0 auto 14px',
+  borderRadius: '16px',
+  background: '#6558d3',
+  color: '#ffffff',
+  display: 'flex',
+  alignItems: 'center',
+  justifyContent: 'center',
+  fontSize: '30px',
+  fontWeight: 'bold',
+}
+
+const authTitleStyle = {
+  margin: '0 0 8px',
+  color: '#24233a',
+  fontSize: '28px',
+}
+
+const authSubtitleStyle = {
+  color: '#77778b',
+  margin: 0,
+}
+
+const authTaglineStyle = {
+  color: '#6558d3',
+  fontSize: '13px',
+  marginTop: '12px',
+}
+
+const authHeadingStyle = {
+  color: '#29283d',
+  fontSize: '21px',
+  marginBottom: '8px',
+}
+
+const authDescriptionStyle = {
+  color: '#77778b',
+  fontSize: '14px',
+  marginBottom: '24px',
+  lineHeight: 1.5,
+}
+
+const authErrorStyle = {
+  background: '#fff0f0',
+  border: '1px solid #ffcaca',
+  color: '#bd3030',
+  padding: '12px',
+  borderRadius: '8px',
+  marginBottom: '18px',
+  fontSize: '14px',
+}
+
+const authFieldStyle = {
+  marginBottom: '17px',
+}
+
+const authPasswordFieldStyle = {
+  marginBottom: '22px',
+}
+
+const authLabelStyle = {
+  display: 'block',
+  color: '#414056',
+  fontSize: '13px',
+  fontWeight: 'bold',
+  marginBottom: '8px',
+}
+
+const authInputStyle = {
+  width: '100%',
+  boxSizing: 'border-box',
+  padding: '12px',
+  border: '1px solid #dedeea',
+  borderRadius: '8px',
+  outline: 'none',
+  fontSize: '14px',
+  color: '#29283d',
+  background: '#ffffff',
+}
+
+const authHintStyle = {
+  color: '#88889a',
+  fontSize: '12px',
+  marginTop: '7px',
+}
+
+const forgotLinkContainerStyle = {
+  textAlign: 'right',
+  marginTop: '10px',
+}
+
+const forgotLinkStyle = {
+  border: 'none',
+  background: 'none',
+  color: '#6558d3',
+  fontSize: '13px',
+  fontWeight: 'bold',
+  cursor: 'pointer',
+  padding: 0,
+}
+
+const authSubmitStyle = {
+  width: '100%',
+  padding: '13px',
+  border: 'none',
+  borderRadius: '9px',
+  background: '#6558d3',
+  color: '#ffffff',
+  fontSize: '15px',
+  fontWeight: 'bold',
+}
+
+const forgotSuccessStyle = {
+  background: '#effaf2',
+  border: '1px solid #bce5c5',
+  color: '#26743b',
+  padding: '12px',
+  borderRadius: '8px',
+  marginTop: '16px',
+  fontSize: '13px',
+}
+
+const authSwitchContainerStyle = {
+  textAlign: 'center',
+  marginTop: '23px',
+  color: '#77778b',
+  fontSize: '14px',
+}
+
+const authSwitchButtonStyle = {
+  border: 'none',
+  background: 'none',
+  color: '#6558d3',
+  fontWeight: 'bold',
+  cursor: 'pointer',
+  marginLeft: '5px',
+}
+
+const authFooterStyle = {
+  textAlign: 'center',
+  color: '#aaaabc',
+  fontSize: '11px',
+  marginTop: '28px',
+  marginBottom: 0,
+}
+
+const logoutButtonStyle = {
+  width: '100%',
+  marginTop: '14px',
+  padding: '10px',
+  border: '1px solid rgba(255,255,255,0.2)',
+  borderRadius: '8px',
+  background: 'transparent',
+  color: 'inherit',
+  cursor: 'pointer',
+  textAlign: 'left',
+}
+
 
 export default App

@@ -1,0 +1,41 @@
+
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.env
+.git/
+.gitignore
+
+# Backup folders
+backup/
+backup_*/
+backup_before_*/
+*_backup/
+*_backup_*/
+
+# Old document data
+extracted_text_old/
+metadata_old/
+
+# Temporary files
+*.log
+.DS_Store
+# Local database files
+*.db
+*.sqlite
+*.sqlite3
+
+# Generated application data
+uploads/
+extracted_text/
+metadata/
+chunks/
+vector_store/
+vector_store_backup*/
+
+# Backup files
+*.backup
+*.backup2
+*_backup/
+backup_*/

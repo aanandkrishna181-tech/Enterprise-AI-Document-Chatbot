@@ -1,5 +1,6 @@
 
 import json
+import hashlib
 from pathlib import Path
 from uuid import uuid4
 from io import BytesIO
@@ -31,14 +32,66 @@ for directory in [
     directory.mkdir(parents=True, exist_ok=True)
 
 
+def calculate_file_hash(content):
+    """Generate a SHA-256 fingerprint for uploaded file content."""
+    return hashlib.sha256(content).hexdigest()
+
+
+def find_existing_document(file_hash):
+    """
+    Find an already uploaded document with identical content.
+
+    Supports both new metadata containing SHA-256 and older
+    metadata created before duplicate detection was introduced.
+    """
+
+    for metadata_path in METADATA_DIR.glob("*.json"):
+
+        try:
+            metadata = json.loads(
+                metadata_path.read_text(encoding="utf-8")
+            )
+
+            existing_hash = metadata.get("sha256")
+
+            if not existing_hash:
+                saved_filename = metadata.get("saved_filename")
+
+                if not saved_filename:
+                    continue
+
+                if Path(saved_filename).name != saved_filename:
+                    continue
+
+                existing_file = UPLOAD_DIR / saved_filename
+
+                if not existing_file.is_file():
+                    continue
+
+                existing_hash = calculate_file_hash(
+                    existing_file.read_bytes()
+                )
+
+            if existing_hash == file_hash:
+                return metadata
+
+        except (OSError, json.JSONDecodeError):
+            continue
+
+    return None
+
+
 @router.get("/list")
 def list_documents():
+
     documents = []
 
     for file_path in METADATA_DIR.glob("*.json"):
+
         try:
-            with open(file_path, "r", encoding="utf-8") as file:
-                metadata = json.load(file)
+            metadata = json.loads(
+                file_path.read_text(encoding="utf-8")
+            )
 
             documents.append({
                 "document_id": metadata.get("document_id"),
@@ -71,6 +124,12 @@ async def upload_document(file: UploadFile = File(...)):
     allowed_extensions = [".pdf", ".docx", ".txt"]
     max_file_size = 10 * 1024 * 1024
 
+    if not file.filename:
+        raise HTTPException(
+            status_code=400,
+            detail="A valid filename is required."
+        )
+
     file_extension = Path(file.filename).suffix.lower()
 
     if file_extension not in allowed_extensions:
@@ -93,6 +152,19 @@ async def upload_document(file: UploadFile = File(...)):
             detail="File size must not exceed 10 MB."
         )
 
+    # Identify identical file content before creating a new document.
+    file_hash = calculate_file_hash(content)
+
+    existing_document = find_existing_document(file_hash)
+
+    if existing_document:
+        return {
+            "message": "This document has already been uploaded.",
+            "duplicate": True,
+            "existing_document_id": existing_document.get("document_id"),
+            **existing_document
+        }
+
     document_id = uuid4().hex
     saved_filename = f"{document_id}{file_extension}"
 
@@ -105,8 +177,13 @@ async def upload_document(file: UploadFile = File(...)):
     page_count = 0
 
     try:
-        # Extract PDF text
+
+        # --------------------------------------
+        # EXTRACT DOCUMENT TEXT
+        # --------------------------------------
+
         if file_extension == ".pdf":
+
             reader = PdfReader(BytesIO(content))
             page_count = len(reader.pages)
 
@@ -115,8 +192,8 @@ async def upload_document(file: UploadFile = File(...)):
                 for page in reader.pages
             )
 
-        # Extract DOCX text
         elif file_extension == ".docx":
+
             document = Document(BytesIO(content))
 
             extracted_text = "\n".join(
@@ -125,8 +202,8 @@ async def upload_document(file: UploadFile = File(...)):
                 if paragraph.text.strip()
             )
 
-        # Extract TXT text
         elif file_extension == ".txt":
+
             extracted_text = content.decode("utf-8-sig")
 
         if not extracted_text.strip():
@@ -135,22 +212,21 @@ async def upload_document(file: UploadFile = File(...)):
                 detail="No extractable text found in the document."
             )
 
-        # Save original document
-        upload_path.write_bytes(content)
+        # --------------------------------------
+        # CREATE DOCUMENT CHUNKS
+        # --------------------------------------
 
-        # Save extracted text
-        extracted_text_path.write_text(
-            extracted_text,
-            encoding="utf-8"
-        )
-
-        # Create chunks
         chunks = []
 
         if file_extension == ".pdf":
+
             reader = PdfReader(BytesIO(content))
 
-            for page_number, page in enumerate(reader.pages, start=1):
+            for page_number, page in enumerate(
+                reader.pages,
+                start=1
+            ):
+
                 page_content = page.extract_text() or ""
 
                 page_chunks = chunk_text(
@@ -159,16 +235,19 @@ async def upload_document(file: UploadFile = File(...)):
                     overlap=250
                 )
 
-                for chunk_index, text in enumerate(page_chunks):
+                # FIX: Keep chunk indexes continuous across PDF pages.
+                for text in page_chunks:
+
                     chunks.append({
                         "document_id": document_id,
                         "original_filename": file.filename,
-                        "chunk_index": chunk_index,
+                        "chunk_index": len(chunks),
                         "page": page_number,
                         "text": text
                     })
 
         else:
+
             text_chunks = chunk_text(
                 extracted_text,
                 chunk_size=1500,
@@ -176,6 +255,7 @@ async def upload_document(file: UploadFile = File(...)):
             )
 
             for chunk_index, text in enumerate(text_chunks):
+
                 chunks.append({
                     "document_id": document_id,
                     "original_filename": file.filename,
@@ -184,13 +264,36 @@ async def upload_document(file: UploadFile = File(...)):
                     "text": text
                 })
 
-        # Save chunks
-        chunks_path.write_text(
-            json.dumps(chunks, indent=4, ensure_ascii=False),
+        if not chunks:
+            raise HTTPException(
+                status_code=400,
+                detail="No searchable text chunks were generated."
+            )
+
+        # --------------------------------------
+        # SAVE DOCUMENT FILES
+        # --------------------------------------
+
+        upload_path.write_bytes(content)
+
+        extracted_text_path.write_text(
+            extracted_text,
             encoding="utf-8"
         )
 
-        # Save metadata
+        chunks_path.write_text(
+            json.dumps(
+                chunks,
+                indent=4,
+                ensure_ascii=False
+            ),
+            encoding="utf-8"
+        )
+
+        # --------------------------------------
+        # SAVE DOCUMENT METADATA
+        # --------------------------------------
+
         metadata = {
             "document_id": document_id,
             "original_filename": file.filename,
@@ -202,31 +305,41 @@ async def upload_document(file: UploadFile = File(...)):
             "page_count": page_count,
             "character_count": len(extracted_text),
             "chunk_count": len(chunks),
+            "sha256": file_hash,
             "uploaded_at": datetime.now(timezone.utc).isoformat(),
             "status": "processed"
         }
 
         metadata_path.write_text(
-            json.dumps(metadata, indent=4, ensure_ascii=False),
+            json.dumps(
+                metadata,
+                indent=4,
+                ensure_ascii=False
+            ),
             encoding="utf-8"
         )
 
-        # Index only this newly uploaded document
-        if chunks:
-            indexed_chunks = index_documents(document_id)
+        # --------------------------------------
+        # INDEX DOCUMENT
+        # --------------------------------------
 
-            metadata["indexed_chunk_count"] = indexed_chunks
-            metadata["status"] = "indexed"
-        else:
-            metadata["status"] = "no_extractable_text"
+        indexed_chunks = index_documents(document_id)
+
+        metadata["indexed_chunk_count"] = indexed_chunks
+        metadata["status"] = "indexed"
 
         metadata_path.write_text(
-            json.dumps(metadata, indent=4, ensure_ascii=False),
+            json.dumps(
+                metadata,
+                indent=4,
+                ensure_ascii=False
+            ),
             encoding="utf-8"
         )
 
         return {
-            "message": "Document uploaded successfully.",
+            "message": "Document uploaded and indexed successfully.",
+            "duplicate": False,
             **metadata
         }
 
@@ -234,6 +347,21 @@ async def upload_document(file: UploadFile = File(...)):
         raise
 
     except Exception as error:
+
+        # Remove incomplete files if processing fails.
+        for path in [
+            upload_path,
+            extracted_text_path,
+            chunks_path,
+            metadata_path
+        ]:
+
+            try:
+                if path.exists():
+                    path.unlink()
+            except OSError:
+                pass
+
         raise HTTPException(
             status_code=500,
             detail=f"Document processing failed: {str(error)}"

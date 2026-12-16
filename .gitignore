@@ -42,3 +42,38 @@ backend/app/api/\# Secrets.txt
 
 # Legacy reindex script
 backend/reindex_existing.py
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Project archives
+*.zip
+
+# Generated data and backups
+backend/backup_*/
+backend/backup_before_*/
+backend/*_backup/
+backend/*_backup_*/
+backend/vector_store_backup*/
+backend/filename_repair_backup_*/
+
+# Temporary generated images
+backend/page*.png
+
+# Python cache
+**/__pycache__/
+# Nexora AI temporary backups
+backup_before_general_ai/
+**/*.backup
+**/*.backup2
+backend-auth-files.txt
+
+# Deployment archives
+*.zip
+
+# Temporary chat backup
+backend/app/api/chat_backup.py
+
+# One-time maintenance script
+backend/repair_metadata.py

@@ -1,0 +1,34 @@
+
+services:
+  backend:
+    build: ./backend
+
+    env_file:
+      - ./backend/.env
+
+    ports:
+      - "8000:8000"
+
+    environment:
+      OLLAMA_BASE_URL: "http://host.docker.internal:11434"
+
+    volumes:
+      - ./backend/conversations.db:/app/conversations.db
+      - ./backend/uploads:/app/uploads
+      - ./backend/extracted_text:/app/extracted_text
+      - ./backend/metadata:/app/metadata
+      - ./backend/chunks:/app/chunks
+      - ./backend/vector_store:/app/vector_store
+
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+
+    ports:
+      - "8080:80"
+
+    depends_on:
+      - backend
+
+    restart: unless-stopped
