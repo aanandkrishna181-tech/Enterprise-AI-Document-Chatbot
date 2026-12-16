@@ -1277,7 +1277,7 @@ function App() {
                           handleRenameConversation(conversation, event)
                         }
                       >
-                        âœï¸
+                        &#9998;
                       </button>
 
                       <button
@@ -1287,7 +1287,7 @@ function App() {
                           handleDeleteConversation(conversation, event)
                         }
                       >
-                        &#128465;
+                        &#10006;
                       </button>
                     </div>
                   </div>
