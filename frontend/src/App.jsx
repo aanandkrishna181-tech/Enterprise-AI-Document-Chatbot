@@ -664,7 +664,7 @@ function App() {
             </p>
 
             <p style={authTaglineStyle}>
-              General AI Â· Cloud & DevOps
+              General AI &#183; Cloud & DevOps
             </p>
           </div>
 
@@ -879,7 +879,7 @@ function App() {
 
 
           <p style={authFooterStyle}>
-            Nexora AI Â· Secure Personal Workspace
+            Nexora AI &#183; Secure Personal Workspace
           </p>
 
         </div>
@@ -924,7 +924,7 @@ function App() {
             className={`menu-item ${activePage === 'Chat' ? 'active' : ''}`}
             onClick={() => setActivePage('Chat')}
           >
-            <span>âœ§</span>
+            <span>&#10022;</span>
             AI Chat
           </button>
 
@@ -932,7 +932,7 @@ function App() {
             className={`menu-item ${activePage === 'History' ? 'active' : ''}`}
             onClick={() => setActivePage('History')}
           >
-            <span>âœ§</span>
+            <span>&#10022;</span>
             Chat History
           </button>
         </div>
@@ -1000,7 +1000,7 @@ function App() {
             onClick={handleLogout}
             style={logoutButtonStyle}
           >
-            â†ª Logout
+            &#8592; Logout
           </button>
 
         </div>
@@ -1034,7 +1034,7 @@ function App() {
 
               <div className="chat-header">
                 <div className="chat-heading">
-                  <div className="stat-icon purple">âœ§</div>
+                  <div className="stat-icon purple">&#10022;</div>
 
                   <div>
                     <h2>Nexora AI</h2>
@@ -1113,7 +1113,7 @@ function App() {
 
                 {messages.length === 0 && (
                   <div className="chat-welcome">
-                    <div className="welcome-icon">âœ§</div>
+                    <div className="welcome-icon">&#10022;</div>
 
                     <h2>How can I help you?</h2>
 
@@ -1187,7 +1187,7 @@ function App() {
                   onClick={handleSendMessage}
                   disabled={!question.trim() || chatLoading}
                 >
-                  {chatLoading ? 'Thinking...' : 'Send âœ§'}
+                  {chatLoading ? 'Thinking...' : 'Send'}
                 </button>
               </div>
 
@@ -1233,7 +1233,7 @@ function App() {
                 </div>
               ) : conversations.length === 0 ? (
                 <div className="empty-state">
-                  <span>â—·</span>
+                  <span>&#9675;</span>
                   <h3>No conversations yet</h3>
                   <p>Your saved conversations will appear here.</p>
                 </div>
@@ -1254,7 +1254,7 @@ function App() {
                     }}
                   >
                     <div className="history-row-info">
-                      <span>â—·</span>
+                      <span>&#9675;</span>
 
                       <div className="history-row-details">
                         <strong>{conversation.title}</strong>
@@ -1287,7 +1287,7 @@ function App() {
                           handleDeleteConversation(conversation, event)
                         }
                       >
-                        ðŸ—‘ï¸
+                        &#128465;
                       </button>
                     </div>
                   </div>
@@ -1301,7 +1301,7 @@ function App() {
 
 
         <footer className="main-footer">
-          Nexora AI <span>Â·</span> Powered by React and FastAPI
+          Nexora AI <span>&#183;</span> Powered by React and FastAPI
         </footer>
 
       </main>

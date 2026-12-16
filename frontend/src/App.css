@@ -113,11 +113,12 @@ button:disabled {
 }
 
 .brand-text span {
-  color: #d6b94d;
-  font-size: 9px;
+  color: #b9a0ff;
+  font-size: 8px;
   font-weight: 800;
-  letter-spacing: 1.3px;
-  white-space: nowrap;
+  letter-spacing: 0.7px;
+  white-space: normal;
+  line-height: 1.4;
 }
 
 /* New chat button stays fixed */
@@ -129,10 +130,10 @@ button:disabled {
   min-height: 46px;
   padding: 12px 14px;
   margin: 0 0 26px;
-  border: 1px solid #806b2c;
+  border: 1px solid #7655d9;
   border-radius: 9px;
-  background: linear-gradient(135deg, #d9bd53, #a98a2c);
-  color: #171717;
+  background: linear-gradient(135deg, #8b6bea, #6844c5);
+  color: #ffffff;
   font-weight: 700;
   transition: 0.2s ease;
 }
@@ -180,9 +181,9 @@ button:disabled {
 
 .menu-item:hover,
 .menu-item.active {
-  border-color: #4a4022;
-  background: #24221d;
-  color: #e2c65b;
+  border-color: #6546b5;
+  background: #211b35;
+  color: #c4adff;
 }
 
 /* =========================================
@@ -486,7 +487,7 @@ button:disabled {
   padding: 6px 12px;
   border: 1px solid #5d512b;
   border-radius: 7px;
-  background: #393521;
+  background: #29213d;
   color: #e8ce68;
   font-size: 10px;
   font-weight: 800;
@@ -547,10 +548,10 @@ button:disabled {
 
 .chat-actions button {
   padding: 8px 12px;
-  border: 1px solid #66572b;
+  border: 1px solid #59418e;
   border-radius: 7px;
-  background: #393521;
-  color: #e9d071;
+  background: #29213d;
+  color: #c4adff;
   font-size: 11px;
   font-weight: 700;
 }
@@ -584,7 +585,7 @@ button:disabled {
 
 .welcome-icon {
   margin-bottom: 18px;
-  color: #dfc14d;
+  color: #a78bfa;
   font-size: 36px;
 }
 
@@ -627,7 +628,7 @@ button:disabled {
 .chat-message > strong {
   display: block;
   margin-bottom: 7px;
-  color: #e9d071;
+  color: #c4adff;
   font-size: 12px;
 }
 
@@ -815,16 +816,16 @@ button:disabled {
 }
 
 .chat-input-area textarea:focus {
-  border-color: #d1b44d;
-  box-shadow: 0 0 0 2px rgba(209, 180, 77, 0.1);
+  border-color: #8b6bea;
+  box-shadow: 0 0 0 2px rgba(139, 107, 234, 0.18);
 }
 
 .chat-input-area button,
 .primary-button {
   padding: 13px 20px;
-  border: 1px solid #8a7330;
+  border: 1px solid #7655d9;
   border-radius: 8px;
-  background: linear-gradient(135deg, #ddc25d, #a78b36);
+  background: linear-gradient(135deg, #8b6bea, #6844c5);
   color: #171717;
   font-size: 12px;
   font-weight: 800;
@@ -956,8 +957,8 @@ button:disabled {
 }
 
 .history-row-actions button:hover {
-  border-color: #d1b44d;
-  color: #e9d071;
+  border-color: #8b6bea;
+  color: #c4adff;
 }
 
 /* =========================================
